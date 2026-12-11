@@ -1,60 +1,55 @@
 """
-FORCEMOT / KAYNES / IDEA 1-Minute Candle Reveal Trainer
-=======================================================
+NIFTY / SENSEX 1-Minute Candle Reveal Trainer
+=============================================
 
 Purpose
 -------
-Browser-based training tool for reading one of three NSE stock charts one
-candle at a time:
+Browser-based training tool for reading an index chart one 1-minute candle at
+a time, to practise directional calls. Only two instruments are used:
 
-    1. FORCEMOT
-    2. KAYNES
-    3. IDEA
+    1. NIFTY   (Kite: NSE "NIFTY 50", token 256265)
+    2. SENSEX  (Kite: BSE "SENSEX",   token 265)
 
-The script uses Zerodha Kite for historical OHLCV data, Dash for the web UI,
-and Plotly for a high-quality interactive candlestick chart.
+The script uses Zerodha Kite for historical OHLC data, Dash for the web UI,
+and Plotly for the candlestick chart.
 
-What this version changes
--------------------------
-1. Random mode is restricted to exactly three NSE stocks: FORCEMOT, KAYNES, IDEA.
-2. The stock selection follows a persistent cycle:
-       IDEA -> FORCEMOT -> KAYNES -> IDEA -> ...
-   Therefore, if IDEA was shown last, the next random session will use FORCEMOT;
-   after FORCEMOT it will use KAYNES; after KAYNES it will return to IDEA.
-3. The date is selected randomly from the last 3 years, but dates already shown
-   are not repeated. This date non-repetition is global across the three stocks.
-4. Pivot/CPR lines are solid, not dashed or dotted.
-5. The chart is intentionally narrower and taller, so candles are easier to read
-   on a desktop/laptop screen.
-6. The top button ribbon is sticky/fixed at the top while the page scrolls.
-7. The Right Arrow key is captured at the full-page level.
-8. Disk caching is reduced to exactly one pickle file:
+What this version changes (vs. the FORCEMOT/KAYNES/IDEA stock version)
+--------------------------------------------------------------------
+1. Universe is NIFTY and SENSEX only. Random mode alternates
+       NIFTY -> SENSEX -> NIFTY -> ...
+2. Random dates come from the last 4 years of actual trading sessions (taken
+   from Kite daily candles, so exchange holidays never get picked).
+3. Trend / no-trend balancing. Every session in the 4-year window is labelled
+   from its daily candle:
+       TREND     body/range >= 0.60 and range >= 0.80 x prior 20-day avg range
+       NO_TREND  body/range <= 0.30 and range <= 1.00 x prior 20-day avg range
+       MIXED     everything else (not used in random mode)
+   where body = |close - open| and range = high - low. Random mode keeps the
+   count of TREND and NO_TREND sessions shown within 2 of each other; inside
+   that band the bucket is a coin flip, so you cannot predict the day type.
+4. The day type is NOT shown while candles are being revealed. It appears in
+   the status line only after the last candle of the day is revealed.
+5. Shown dates are stored in a single pickle on Google Drive:
+       G:\\My Drive\\Trading\\Claude_Cache\\index_reveal_shown_dates.pkl
+   Override with the INDEX_REVEAL_CACHE_DIR environment variable. If the drive
+   is not mounted or the folder is not writable, the script stops (no local
+   fallback). Dates never repeat across NIFTY and SENSEX.
+6. Short special sessions (e.g. Muhurat trading) are skipped in random mode.
+7. Practice controls:
+       Right Arrow      next candle
+       Shift+Right      +5 candles
+       U / D            log an UP / DOWN call at the current candle
+       N                next index + random date
+   Each call is checked 15 candles later (or at the day's last close) using
+   revealed candles only. Calls are marked on the chart with a tick or cross,
+   and a scorecard shows hit rate and net points for the session.
+8. A large session clock in the top ribbon shows the time of the newest
+   revealed candle, with candle count and a progress bar. The same time is
+   tagged on the x-axis under the newest candle.
 
-       stock_reveal_cache/shown_stock_dates.pkl
-
-   This pickle stores shown stock/date pairs, shown dates, and the last stock in
-   the rotation. Candle data, daily data, and Kite instrument metadata are kept
-   in memory only during the current run.
-9. The chart uses a sleek crosshair mouse cursor.
-10. When the mouse is inside the chart area, only a compact price label is shown
-    near the mouse pointer. No horizontal/vertical overlay lines are drawn.
-
-Core features
--------------
-1. Accepts a specific NSE tradingsymbol through --symbol. In this version, it
-   must be one of FORCEMOT, KAYNES, or IDEA.
-2. Accepts a specific date through --date in YYYY-MM-DD format.
-3. If no stock/date is supplied, the stock is selected by the persistent cycle
-   and the date is selected randomly from the last 3 years without date repeat.
-4. If only stock is supplied, only the date is randomized.
-5. If only date is supplied, only the stock is selected from the cycle.
-6. Reveals one new candle per button click or Right Arrow key press.
-7. Draws Zerodha-style CPR/pivot levels from the immediately previous trading
-   session's daily H/L/C: R2, R1, CPR_upper, P, CPR_lower, S1, S2.
-8. Resistance lines are red, support lines are green, and CPR/pivot lines are
-   blue/purple.
-9. Shows only a compact live mouse-price label near the pointer and uses a
-   crosshair cursor for training-style chart reading.
+Unchanged from the previous version: solid CPR/pivot lines from the previous
+session's daily H/L/C, sticky top ribbon, Right Arrow key handling, crosshair
+cursor with a compact mouse-price label, narrow/tall chart.
 
 Prerequisites
 -------------
@@ -66,20 +61,17 @@ Also required:
 
 Examples
 --------
-Cycle stock + random unused date:
-    python stock_candle_reveal_trainer_three_stock_cycle.py
+Alternating index + balanced random unused date:
+    python index_candle_reveal_trainer.py
 
-Specific allowed stock + random unused date:
-    python stock_candle_reveal_trainer_three_stock_cycle.py --symbol IDEA
+Specific index + balanced random unused date:
+    python index_candle_reveal_trainer.py --symbol SENSEX
 
-Specific allowed stock + specific date:
-    python stock_candle_reveal_trainer_three_stock_cycle.py --symbol FORCEMOT --date 2024-04-01
+Specific index + specific date:
+    python index_candle_reveal_trainer.py --symbol NIFTY --date 2024-06-04
 
-Cycle stock + specific date:
-    python stock_candle_reveal_trainer_three_stock_cycle.py --date 2024-04-01
-
-Reset shown stock/date/date-history and cycle state:
-    python stock_candle_reveal_trainer_three_stock_cycle.py --reset-shown-cache
+Reset shown-date history, trend/no-trend counts and the index cycle:
+    python index_candle_reveal_trainer.py --reset-shown-cache
 """
 
 from __future__ import annotations
@@ -136,8 +128,29 @@ TRADING_END = dtime(15, 30)
 
 # Random date range. Kite historical availability depends on your Kite plan and
 # instrument; this is only the candidate date range.
-RANDOM_LOOKBACK_DAYS = 365 * 3
+RANDOM_LOOKBACK_DAYS = 365 * 4
 MAX_RANDOM_ATTEMPTS = 220
+
+# A normal NSE/BSE session has 375 one-minute candles. Random mode skips days
+# with fewer than this (Muhurat trading, truncated data).
+MIN_CANDLES_FOR_RANDOM_DAY = 300
+
+# Trend / no-trend classification from each session's daily candle.
+#   body_ratio   = |close - open| / (high - low)
+#   range_vs_avg = (high - low) / mean range of the previous RANGE_AVG_WINDOW sessions
+TREND = "TREND"
+NO_TREND = "NO_TREND"
+MIXED = "MIXED"
+RANGE_AVG_WINDOW = 20
+TREND_BODY_RATIO_MIN = 0.60
+TREND_RANGE_VS_AVG_MIN = 0.80
+NO_TREND_BODY_RATIO_MAX = 0.30
+NO_TREND_RANGE_VS_AVG_MAX = 1.00
+
+# Balance rule: if one bucket is ahead of the other by this many shown sessions,
+# the lagging bucket is forced. Otherwise the bucket is a coin flip, so the
+# sequence stays unpredictable.
+BALANCE_MAX_GAP = 2
 
 # First candle visible at app start.
 INITIAL_STEP = 1
@@ -155,6 +168,15 @@ IGNORE_HELD_KEY_REPEAT = True
 CHART_MAX_WIDTH_PX = 1080
 CHART_HEIGHT_PX = 900
 CANDLE_LINE_WIDTH = 1.25
+
+# Directional-call practice. Press U / D (or the Up / Down buttons) to log a
+# call at the current candle. A call is scored once CALL_HORIZON_CANDLES more
+# candles are revealed: right if the close moved in the called direction.
+# Calls made too close to the end of the day are scored at the last close.
+CALL_HORIZON_CANDLES = 15
+FAST_FORWARD_CANDLES = 5   # Shift + Right Arrow / "+5" button
+CALL_UP = "UP"
+CALL_DOWN = "DOWN"
 
 # Sticky top ribbon configuration.
 # `position: sticky` keeps the control bar visible while the page scrolls, but
@@ -209,49 +231,72 @@ PIVOT_LINE_WIDTH = {
 }
 CPR_BAND_FILL_COLOR = "rgba(57, 73, 171, 0.055)"
 
-# Single local cache file. No candle-cache files, daily-cache files, or
-# instrument-cache files are created in this version.
+# Single cache file, kept on Google Drive so it follows you across machines.
+# Candle data, daily data and instrument metadata stay in memory only.
+# There is NO local fallback: if the Drive folder cannot be used, the script
+# stops, so shown-date history is never silently split or lost.
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-CACHE_DIR = os.path.join(BASE_DIR, "stock_reveal_cache")
-SHOWN_CACHE_PATH = os.path.join(CACHE_DIR, "shown_stock_dates.pkl")
-os.makedirs(CACHE_DIR, exist_ok=True)
+DEFAULT_CACHE_DIR = r"G:\My Drive\Trading\Claude_Cache"
+SHOWN_CACHE_FILENAME = "index_reveal_shown_dates.pkl"
+CACHE_DIR = os.getenv("INDEX_REVEAL_CACHE_DIR", DEFAULT_CACHE_DIR)
+SHOWN_CACHE_PATH = os.path.join(CACHE_DIR, SHOWN_CACHE_FILENAME)
 
-# Three-stock training universe.
-#
-# Requirement implemented here:
-# - Only these three NSE stocks are used in random/cycle mode:
-#     1. FORCEMOT
-#     2. KAYNES
-#     3. IDEA
-# - The stock does not get chosen independently at random every time. Instead,
-#   the script remembers the last successfully shown stock and selects the next
-#   stock in this persistent rotation:
-#
-#       IDEA -> FORCEMOT -> KAYNES -> IDEA -> ...
-#
-# - If there is no cache history yet, the first stock is selected randomly from
-#   these three names. From then onward the fixed rotation is followed.
-# - Dates are selected randomly from the last 3 years but are not repeated.
-#   Date non-repetition is global across the three stocks.
-THREE_STOCK_CYCLE: List[str] = ["IDEA", "FORCEMOT", "KAYNES"]
-ALLOWED_STOCKS: Set[str] = set(THREE_STOCK_CYCLE)
 
-# Helpful aliases for manual CLI use.
-# Add aliases here if your personal naming differs from Kite's NSE symbol.
+class CacheUnavailableError(RuntimeError):
+    """Raised when the Google Drive cache folder cannot be read or written."""
+
+
+def ensure_cache_dir_accessible() -> None:
+    """Fail unless the cache folder's drive is mounted and the folder is writable.
+
+    The parent of the cache folder (e.g. "G:\\My Drive\\Trading") must already
+    exist; that proves Google Drive is mounted. Only the last folder
+    (Claude_Cache) is created if missing. A probe file is then written and
+    removed to confirm write access.
+    """
+    parent = os.path.dirname(os.path.normpath(CACHE_DIR))
+    if not os.path.isdir(parent):
+        raise CacheUnavailableError(
+            f"Cache drive/folder not accessible: {parent}\n"
+            "Start Google Drive for desktop (G: drive) or set INDEX_REVEAL_CACHE_DIR."
+        )
+    probe = os.path.join(CACHE_DIR, f".write_probe_{os.getpid()}")
+    try:
+        os.makedirs(CACHE_DIR, exist_ok=True)
+        with open(probe, "wb") as f:
+            f.write(b"ok")
+        os.remove(probe)
+    except OSError as exc:
+        raise CacheUnavailableError(f"Cache folder not writable: {CACHE_DIR} ({exc})") from exc
+
+
+# Index training universe.
+# - Random mode alternates NIFTY -> SENSEX -> NIFTY -> ... The last successfully
+#   shown index is remembered in the pickle. With no history, the first index
+#   is random.
+# - Dates are picked from the last 4 years, balanced between trend and
+#   no-trend days, and never repeated across the two indices.
+INDEX_CYCLE: List[str] = ["NIFTY", "SENSEX"]
+ALLOWED_INDICES: Set[str] = set(INDEX_CYCLE)
+
+# Short names used in this script -> Kite tradingsymbol / exchange.
+KITE_TRADINGSYMBOL_BY_INDEX: Dict[str, str] = {"NIFTY": "NIFTY 50", "SENSEX": "SENSEX"}
+INDEX_BY_KITE_TRADINGSYMBOL: Dict[str, str] = {v: k for k, v in KITE_TRADINGSYMBOL_BY_INDEX.items()}
+DEFAULT_EXCHANGE_BY_SYMBOL: Dict[str, str] = {"NIFTY": "NSE", "SENSEX": "BSE"}
+
+# Used only if the instrument dump lookup fails. These Kite index tokens have
+# been stable for years.
+KNOWN_INDEX_TOKENS: Dict[str, int] = {"NIFTY": 256265, "SENSEX": 265}
+
+# Aliases accepted on the command line.
 SYMBOL_ALIASES: Dict[str, str] = {
-    "IDEA": "IDEA",
-    "VODAFONEIDEA": "IDEA",
-    "VODAFONE IDEA": "IDEA",
-    "FORCEMOT": "FORCEMOT",
-    "FORCE MOTORS": "FORCEMOT",
-    "KAYNES": "KAYNES",
-}
-
-# All three instruments are NSE cash-market equities.
-DEFAULT_EXCHANGE_BY_SYMBOL: Dict[str, str] = {
-    "RELIANCE": "NSE",
-    "FORCEMOT": "NSE",
-    "HDFCBANK": "NSE",
+    "NIFTY": "NIFTY",
+    "NIFTY 50": "NIFTY",
+    "NIFTY50": "NIFTY",
+    "NIFTY_50": "NIFTY",
+    "SENSEX": "SENSEX",
+    "BSE SENSEX": "SENSEX",
+    "BSESENSEX": "SENSEX",
 }
 
 
@@ -262,9 +307,9 @@ DEFAULT_EXCHANGE_BY_SYMBOL: Dict[str, str] = {
 class StockIdentity:
     """Resolved Kite instrument identity.
 
-    This version is designed for three NSE cash-market stocks only:
-    FORCEMOT, KAYNES, and IDEA. `display_name` is kept as a separate field so
-    the UI and cache can remain stable even if Kite metadata uses a longer name.
+    This version is designed for NIFTY (NSE) and SENSEX (BSE) only.
+    `display_name` holds the short name (NIFTY/SENSEX) so the UI and cache stay
+    stable even though Kite's tradingsymbol for NIFTY is "NIFTY 50".
     """
 
     symbol: str
@@ -282,8 +327,7 @@ class StockIdentity:
     def cache_stock_name(self) -> str:
         """Stock name stored in the single shown-history pickle.
 
-        The exchange prefix keeps the key explicit and future-proof even though
-        this version currently uses only NSE symbols.
+        Keys look like NSE:NIFTY and BSE:SENSEX.
         """
         symbol_part = self.display_label
         exchange_part = self.exchange.upper().strip()
@@ -374,7 +418,7 @@ class PivotLevels:
 def parse_args() -> argparse.Namespace:
     """Parse command-line options."""
     parser = argparse.ArgumentParser(
-        description="FORCEMOT/KAYNES/IDEA 1-minute candle reveal trainer using Zerodha Kite."
+        description="NIFTY/SENSEX 1-minute candle reveal trainer using Zerodha Kite."
     )
     parser.add_argument(
         "--stock-id",
@@ -386,14 +430,14 @@ def parse_args() -> argparse.Namespace:
         "--symbol",
         type=str,
         default=None,
-        help="Allowed NSE tradingsymbol: FORCEMOT, KAYNES, or IDEA.",
+        help="Index: NIFTY or SENSEX.",
     )
     parser.add_argument(
         "--exchange",
         type=str,
         default=None,
-        choices=["NSE", "nse"],
-        help="Optional exchange for --symbol. This three-stock trainer uses NSE only.",
+        choices=["NSE", "nse", "BSE", "bse"],
+        help="Optional exchange for --symbol. NIFTY is NSE, SENSEX is BSE.",
     )
     parser.add_argument(
         "--date",
@@ -410,7 +454,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--reset-shown-cache",
         action="store_true",
-        help="Clear the single shown stock/date pickle before starting.",
+        help="Clear the shown-date pickle (dates, trend/no-trend counts, index cycle) before starting.",
     )
     return parser.parse_args()
 
@@ -436,8 +480,9 @@ def validate_requested_date(session_day: date) -> None:
             f"Date {session_day} is not valid for historical training. "
             f"Use a completed past trading date before {today_ist}."
         )
-    if not is_weekday(session_day):
-        raise ValueError(f"Date {session_day} is a weekend. Use an NSE trading date.")
+    # Weekends are not rejected: special Saturday sessions (e.g. Budget day
+    # 2025-02-01) are real trading days. Non-trading days fail later with
+    # "No candles found".
 
 
 # -----------------------------------------------------------------------------
@@ -495,29 +540,37 @@ def normalize_instruments_df(df: pd.DataFrame, default_exchange: str = "") -> pd
 
 
 def load_market_instruments(kite: "KiteConnect") -> pd.DataFrame:
-    """Download NSE instrument metadata for the current run only.
+    """Download NSE + BSE instrument metadata for the current run only.
 
-    FORCEMOT, KAYNES, and IDEA are NSE cash-market equities. Therefore this
-    version downloads only the NSE instrument dump. Nothing is written to disk,
-    preserving the single-cache-file design: only shown_stock_dates.pkl is
-    persisted.
+    NIFTY 50 lives in the NSE dump and SENSEX in the BSE dump. Nothing is
+    written to disk. A failed dump is tolerated because the known index tokens
+    are used as a fallback during resolution.
     """
-    print("[FETCH] Downloading Kite NSE instrument dump for this run...")
-    raw = kite.instruments("NSE")
-    df = normalize_instruments_df(pd.DataFrame(raw), default_exchange="NSE")
-    if df.empty:
-        raise RuntimeError("Kite returned an empty NSE instrument dump.")
-    return df
+    frames: List[pd.DataFrame] = []
+    for exchange in ("NSE", "BSE"):
+        try:
+            print(f"[FETCH] Downloading Kite {exchange} instrument dump for this run...")
+            raw = kite.instruments(exchange)
+            df = normalize_instruments_df(pd.DataFrame(raw), default_exchange=exchange)
+            if not df.empty:
+                frames.append(df)
+        except Exception as exc:
+            print(f"[WARN] Could not download {exchange} instrument dump: {exc}")
+
+    if not frames:
+        print("[WARN] No instrument dumps available. Falling back to known index tokens.")
+        return pd.DataFrame(columns=["tradingsymbol", "instrument_token", "name", "instrument_type", "exchange", "segment"])
+    return pd.concat(frames, ignore_index=True)
+
 
 def canonical_symbol(symbol: str) -> str:
-    """Normalize user-entered symbol aliases.
+    """Normalize user-entered index names.
 
     Examples:
-    - VODAFONEIDEA -> IDEA
-    - FORCE MOTORS -> FORCEMOT
-    - KAYNES       -> KAYNES
+    - NIFTY 50 / NIFTY50 -> NIFTY
+    - BSE SENSEX         -> SENSEX
     """
-    raw = symbol.upper().strip()
+    raw = " ".join(str(symbol).upper().split())
     return SYMBOL_ALIASES.get(raw, raw)
 
 
@@ -527,86 +580,70 @@ def resolve_stock_by_symbol(
     exchange: Optional[str] = None,
     display_name: str = "",
 ) -> StockIdentity:
-    """Resolve an allowed NSE tradingsymbol to a Kite instrument token.
-
-    Random/cycle mode is restricted to FORCEMOT, KAYNES, and IDEA. Manual
-    --symbol use is also restricted to those names or their aliases, so the app
-    cannot accidentally show unrelated stocks.
-    """
+    """Resolve NIFTY or SENSEX to its Kite index instrument token."""
     symbol = canonical_symbol(symbol)
-    if symbol not in ALLOWED_STOCKS:
+    if symbol not in ALLOWED_INDICES:
         raise ValueError(
-            f"This trainer is restricted to {', '.join(THREE_STOCK_CYCLE)}. "
+            f"This trainer is restricted to {', '.join(INDEX_CYCLE)}. "
             f"Received symbol: {symbol}"
         )
 
-    requested_exchange = (exchange or DEFAULT_EXCHANGE_BY_SYMBOL.get(symbol, "NSE")).upper().strip()
-    if requested_exchange != "NSE":
-        raise ValueError("This three-stock trainer supports only NSE instruments.")
+    expected_exchange = DEFAULT_EXCHANGE_BY_SYMBOL[symbol]
+    requested_exchange = (exchange or expected_exchange).upper().strip()
+    if requested_exchange != expected_exchange:
+        raise ValueError(f"{symbol} trades on {expected_exchange}, not {requested_exchange}.")
 
-    rows = instruments_df[instruments_df["tradingsymbol"] == symbol].copy()
-
-    if requested_exchange:
-        rows = rows[rows["exchange"] == requested_exchange].copy()
+    kite_symbol = KITE_TRADINGSYMBOL_BY_INDEX[symbol]
+    rows = pd.DataFrame()
+    if not instruments_df.empty:
+        rows = instruments_df[
+            (instruments_df["tradingsymbol"] == kite_symbol)
+            & (instruments_df["exchange"] == expected_exchange)
+        ].copy()
+        # Prefer the INDICES segment row if Kite ever returns more than one.
+        if len(rows) > 1:
+            rows["_seg_priority"] = (rows["segment"] != "INDICES").astype(int)
+            rows = rows.sort_values(["_seg_priority", "instrument_token"])
 
     if rows.empty:
-        exchange_text = f" on {requested_exchange}" if requested_exchange else ""
-        raise ValueError(f"Could not resolve symbol '{symbol}'{exchange_text} from Kite instruments.")
-
-    # All allowed instruments are NSE equities. Still sort defensively in case
-    # Kite returns multiple rows after symbol filtering.
-    exchange_priority = {"NSE": 0}
-    type_priority = {"EQ": 0, "INDEX": 1}
-
-    rows["_exchange_priority"] = rows["exchange"].map(exchange_priority).fillna(9)
-    rows["_type_priority"] = rows["instrument_type"].map(type_priority).fillna(5)
-    rows = rows.sort_values(["_exchange_priority", "_type_priority", "instrument_token"])
+        token = KNOWN_INDEX_TOKENS[symbol]
+        print(f"[WARN] {kite_symbol} not found in {expected_exchange} dump. Using known token {token}.")
+        return StockIdentity(
+            symbol=kite_symbol,
+            token=token,
+            name=kite_symbol,
+            exchange=expected_exchange,
+            display_name=symbol,
+        )
 
     row = rows.iloc[0]
-    resolved_exchange = str(row.get("exchange", requested_exchange) or requested_exchange).upper().strip()
-    resolved_symbol = str(row.get("tradingsymbol", symbol) or symbol).upper().strip()
-
     return StockIdentity(
-        symbol=resolved_symbol,
+        symbol=str(row["tradingsymbol"]).upper().strip(),
         token=int(row["instrument_token"]),
         name=str(row.get("name", "") or ""),
-        exchange=resolved_exchange,
-        display_name=(display_name or resolved_symbol),
+        exchange=expected_exchange,
+        display_name=(display_name or symbol),
     )
 
 
 def resolve_stock_by_token(instruments_df: pd.DataFrame, token: int) -> StockIdentity:
-    """Resolve a Kite token to symbol/exchange/name if present in the dumps.
-
-    If the token is not present, historical_data can still work with the token.
-    In that case we create a TOKEN_<id> display identity.
-    """
+    """Resolve a Kite token, accepting only the NIFTY 50 / SENSEX index tokens."""
     token = int(token)
-    rows = instruments_df[instruments_df["instrument_token"].astype("Int64") == token]
+    for symbol, known_token in KNOWN_INDEX_TOKENS.items():
+        if token == known_token:
+            return resolve_stock_by_symbol(instruments_df, symbol)
 
-    if rows.empty:
-        raise ValueError(
-            "This trainer is restricted to NSE symbols FORCEMOT, KAYNES, and IDEA. "
-            "The supplied token was not found in the NSE instrument dump, so it cannot be validated."
-        )
+    rows = pd.DataFrame()
+    if not instruments_df.empty:
+        rows = instruments_df[instruments_df["instrument_token"].astype("Int64") == token]
+    if not rows.empty:
+        kite_symbol = str(rows.iloc[0]["tradingsymbol"]).upper().strip()
+        symbol = INDEX_BY_KITE_TRADINGSYMBOL.get(kite_symbol)
+        if symbol:
+            return resolve_stock_by_symbol(instruments_df, symbol)
+        raise ValueError(f"Token {token} resolved to {kite_symbol}. This trainer accepts only NIFTY and SENSEX.")
 
-    row = rows.iloc[0]
-    symbol = str(row.get("tradingsymbol", f"TOKEN_{token}")).upper().strip()
-    exchange = str(row.get("exchange", "") or "").upper().strip()
-
-    if symbol not in ALLOWED_STOCKS or exchange != "NSE":
-        raise ValueError(
-            f"This trainer is restricted to NSE symbols {', '.join(THREE_STOCK_CYCLE)}. "
-            f"Token {token} resolved to {exchange}:{symbol}."
-        )
-
-    return StockIdentity(
-        symbol=symbol,
-        token=token,
-        name=str(row.get("name", "") or ""),
-        exchange=exchange,
-        display_name=symbol,
-    )
+    raise ValueError(f"Token {token} is not a NIFTY 50 or SENSEX index token.")
 
 
 def resolve_requested_stock(args: argparse.Namespace, instruments_df: pd.DataFrame) -> Optional[StockIdentity]:
@@ -629,47 +666,36 @@ def resolve_requested_stock(args: argparse.Namespace, instruments_df: pd.DataFra
 def empty_history_payload() -> Dict[str, object]:
     """Return the normalized in-memory shape of the single cache payload."""
     return {
-        "shown_stock_dates": set(),  # Set[Tuple[str, str]], e.g. ("NSE:IDEA", "2024-04-01")
-        "shown_dates": set(),        # Set[str], e.g. "2024-04-01"; used for global date non-repeat
-        "last_stock": None,          # Last successful cycle stock, e.g. "IDEA"
+        "shown_stock_dates": set(),  # Set[Tuple[str, str]], e.g. ("NSE:NIFTY", "2024-04-01")
+        "shown_dates": set(),        # Set[str]; global date non-repeat across both indices
+        "shown_regimes": {},         # Dict[Tuple[str, str], str]; pair -> TREND/NO_TREND/MIXED
+        "last_stock": None,          # Last successful cycle index, e.g. "NIFTY"
     }
 
 
 def normalize_stock_key_for_cache(stock: str) -> str:
-    """Normalize stock keys read from old/new cache formats."""
+    """Normalize stock keys read from the cache (NSE:NIFTY -> NIFTY)."""
     stock = str(stock).upper().strip()
     if not stock:
         return ""
-
-    # Older/newer versions may store keys as NSE:IDEA. The stock part after the
-    # colon is what matters for cycle-state logic.
     if ":" in stock:
         stock = stock.split(":", 1)[1].strip()
-
     return canonical_symbol(stock)
 
 
 def load_history_payload() -> Dict[str, object]:
     """Load and normalize the single pickle file.
 
-    Current saved format:
+    Saved format:
         {
-            "shown_stock_dates": [{"stock": "NSE:IDEA", "date": "2024-04-01"}, ...],
+            "shown_stock_dates": [{"stock": "NSE:NIFTY", "date": "2024-04-01", "regime": "TREND"}, ...],
             "shown_dates": ["2024-04-01", ...],
-            "last_stock": "IDEA"
+            "last_stock": "NIFTY"
         }
-
-    Backward compatibility is intentionally included for the older formats used
-    by previous trainer versions:
-    - set/list of (stock, date) tuples
-    - dict with only "shown_stock_dates"
-
-    Date non-repetition is global. Therefore, even if an older cache only has
-    stock/date pairs, `shown_dates` is reconstructed from the dates in those
-    pairs.
     """
     payload = empty_history_payload()
 
+    ensure_cache_dir_accessible()
     if not os.path.exists(SHOWN_CACHE_PATH):
         return payload
 
@@ -677,42 +703,32 @@ def load_history_payload() -> Dict[str, object]:
         with open(SHOWN_CACHE_PATH, "rb") as f:
             data = pickle.load(f)
     except Exception as exc:
-        print(f"[WARN] Could not read shown history pickle: {exc}")
-        return payload
+        raise CacheUnavailableError(
+            f"Could not read {SHOWN_CACHE_PATH}: {exc}. "
+            "Fix Drive access, or run with --reset-shown-cache to start a new history."
+        ) from exc
 
     shown_pairs: Set[Tuple[str, str]] = set()
     shown_dates: Set[str] = set()
+    shown_regimes: Dict[Tuple[str, str], str] = {}
     last_stock: Optional[str] = None
-
-    def add_pair(stock_value: object, date_value: object) -> None:
-        stock_raw = str(stock_value).upper().strip()
-        day = str(date_value).strip()
-        if not stock_raw or not day:
-            return
-
-        # Preserve explicit exchange in pair keys when present; otherwise use NSE.
-        if ":" in stock_raw:
-            exchange, raw_symbol = stock_raw.split(":", 1)
-            symbol = normalize_stock_key_for_cache(raw_symbol)
-            stock_key = f"{exchange.upper().strip()}:{symbol}"
-        else:
-            symbol = normalize_stock_key_for_cache(stock_raw)
-            stock_key = f"NSE:{symbol}" if symbol in ALLOWED_STOCKS else stock_raw
-
-        shown_pairs.add((stock_key, day))
-        shown_dates.add(day)
 
     try:
         if isinstance(data, dict):
-            records = data.get("shown_stock_dates", data.get("shown", []))
-            for item in records:
-                if isinstance(item, dict):
-                    add_pair(item.get("stock", item.get("symbol", "")), item.get("date", ""))
-                elif isinstance(item, (tuple, list)) and len(item) >= 2:
-                    add_pair(item[0], item[1])
+            for item in data.get("shown_stock_dates", []):
+                if not isinstance(item, dict):
+                    continue
+                stock_key = str(item.get("stock", "")).upper().strip()
+                day = str(item.get("date", "")).strip()
+                if not stock_key or not day:
+                    continue
+                pair = (stock_key, day)
+                shown_pairs.add(pair)
+                shown_dates.add(day)
+                regime = str(item.get("regime", "") or "").upper().strip()
+                if regime:
+                    shown_regimes[pair] = regime
 
-            # Explicit shown_dates, if present, is merged with dates reconstructed
-            # from shown_stock_dates.
             for day in data.get("shown_dates", []):
                 day = str(day).strip()
                 if day:
@@ -721,26 +737,14 @@ def load_history_payload() -> Dict[str, object]:
             raw_last = data.get("last_stock")
             if raw_last:
                 candidate = normalize_stock_key_for_cache(str(raw_last))
-                if candidate in ALLOWED_STOCKS:
+                if candidate in ALLOWED_INDICES:
                     last_stock = candidate
-
-        elif isinstance(data, set):
-            for item in data:
-                if isinstance(item, tuple) and len(item) >= 2:
-                    add_pair(item[0], item[1])
-
-        elif isinstance(data, list):
-            for item in data:
-                if isinstance(item, dict):
-                    add_pair(item.get("stock", item.get("symbol", "")), item.get("date", ""))
-                elif isinstance(item, (tuple, list)) and len(item) >= 2:
-                    add_pair(item[0], item[1])
-
     except Exception as exc:
         print(f"[WARN] Could not normalize shown history pickle: {exc}")
 
     payload["shown_stock_dates"] = shown_pairs
     payload["shown_dates"] = shown_dates
+    payload["shown_regimes"] = shown_regimes
     payload["last_stock"] = last_stock
     return payload
 
@@ -749,10 +753,11 @@ def save_history_payload(payload: Dict[str, object]) -> None:
     """Save the normalized history payload to the single pickle file."""
     shown_pairs = payload.get("shown_stock_dates", set())
     shown_dates = payload.get("shown_dates", set())
+    shown_regimes: Dict[Tuple[str, str], str] = payload.get("shown_regimes", {})  # type: ignore[assignment]
     last_stock = payload.get("last_stock")
 
     records = [
-        {"stock": stock, "date": day}
+        {"stock": stock, "date": day, "regime": shown_regimes.get((stock, day), "")}
         for stock, day in sorted(shown_pairs, key=lambda x: (x[0], x[1]))
     ]
 
@@ -762,59 +767,55 @@ def save_history_payload(payload: Dict[str, object]) -> None:
         "last_stock": str(last_stock).upper().strip() if last_stock else None,
     }
 
+    # Write to a temp file, then swap it in. Google Drive for desktop can
+    # briefly lock the target while syncing; fall back to a direct write.
     tmp_path = SHOWN_CACHE_PATH + ".tmp"
     try:
         with open(tmp_path, "wb") as f:
             pickle.dump(clean_payload, f)
-        os.replace(tmp_path, SHOWN_CACHE_PATH)
+        try:
+            os.replace(tmp_path, SHOWN_CACHE_PATH)
+        except OSError:
+            with open(SHOWN_CACHE_PATH, "wb") as f:
+                pickle.dump(clean_payload, f)
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass
     except Exception as exc:
-        print(f"[WARN] Could not save shown history pickle: {exc}")
+        raise CacheUnavailableError(f"Could not save {SHOWN_CACHE_PATH}: {exc}") from exc
 
 
-def load_shown_combinations() -> Set[Tuple[str, str]]:
-    """Load shown stock/date pairs from the single pickle file."""
-    return set(load_history_payload().get("shown_stock_dates", set()))
-
-
-def load_shown_dates() -> Set[str]:
-    """Load globally shown dates from the single pickle file."""
-    return set(load_history_payload().get("shown_dates", set()))
-
-
-def load_last_cycle_stock() -> Optional[str]:
-    """Load the last successfully shown stock in the IDEA/FORCEMOT/KAYNES cycle."""
-    value = load_history_payload().get("last_stock")
-    if not value:
-        return None
-    candidate = normalize_stock_key_for_cache(str(value))
-    return candidate if candidate in ALLOWED_STOCKS else None
-
-
-def mark_combination_shown(selection: SessionSelection, update_last_stock: bool = True) -> None:
-    """Mark the current stock/date and date as already shown.
-
-    `shown_dates` is global: once a date is shown for any of the three stocks,
-    random mode will not show that date again for any stock.
-    """
+def mark_combination_shown(
+    selection: SessionSelection,
+    update_last_stock: bool = True,
+    regime: Optional[str] = None,
+) -> None:
+    """Record the stock/date pair, the date (global) and the day's regime."""
     payload = load_history_payload()
     shown_pairs: Set[Tuple[str, str]] = set(payload.get("shown_stock_dates", set()))
     shown_dates: Set[str] = set(payload.get("shown_dates", set()))
+    shown_regimes: Dict[Tuple[str, str], str] = dict(payload.get("shown_regimes", {}))  # type: ignore[arg-type]
 
     shown_pairs.add(selection.key())
     shown_dates.add(selection.session_date.isoformat())
+    if regime:
+        shown_regimes[selection.key()] = regime
 
     if update_last_stock:
         stock_symbol = normalize_stock_key_for_cache(selection.stock.display_label)
-        if stock_symbol in ALLOWED_STOCKS:
+        if stock_symbol in ALLOWED_INDICES:
             payload["last_stock"] = stock_symbol
 
     payload["shown_stock_dates"] = shown_pairs
     payload["shown_dates"] = shown_dates
+    payload["shown_regimes"] = shown_regimes
     save_history_payload(payload)
 
 
 def reset_shown_cache() -> None:
     """Delete the single shown-history pickle, including cycle state."""
+    ensure_cache_dir_accessible()
     if os.path.exists(SHOWN_CACHE_PATH):
         os.remove(SHOWN_CACHE_PATH)
     print(f"[CACHE] Reset: {SHOWN_CACHE_PATH}")
@@ -928,20 +929,17 @@ def normalize_daily_candles(raw: Sequence[dict]) -> pd.DataFrame:
     return df
 
 
-def download_recent_daily_candles(
+def download_daily_range(
     kite: "KiteConnect",
     stock: StockIdentity,
-    session_day: date,
-    lookback_calendar_days: int = 30,
+    from_day: date,
+    to_day: date,
 ) -> pd.DataFrame:
-    """Download recent daily candles before the selected session.
+    """Download daily candles for [from_day, to_day] with retries.
 
-    We cannot assume the previous calendar day was a trading session. This pulls
-    a short daily range and later selects the latest daily candle with date less
-    than the selected session date.
+    Kite allows up to 2000 days per daily request; the 4-year window used here
+    is about 1,520 calendar days.
     """
-    from_day = session_day - timedelta(days=lookback_calendar_days)
-    to_day = session_day - timedelta(days=1)
     from_dt = IST.localize(datetime.combine(from_day, dtime(0, 0)))
     to_dt = IST.localize(datetime.combine(to_day, dtime(23, 59)))
 
@@ -961,12 +959,114 @@ def download_recent_daily_candles(
             last_exc = exc
             wait_s = 1 + attempt * 2
             print(
-                f"[WARN] daily historical_data failed for {stock.symbol} before {session_day} "
+                f"[WARN] daily historical_data failed for {stock.symbol} {from_day}..{to_day} "
                 f"attempt {attempt}/3: {exc}. Retrying in {wait_s}s..."
             )
             time.sleep(wait_s)
 
     raise RuntimeError(f"Could not download daily candles after retries: {last_exc}")
+
+
+def download_recent_daily_candles(
+    kite: "KiteConnect",
+    stock: StockIdentity,
+    session_day: date,
+    lookback_calendar_days: int = 30,
+) -> pd.DataFrame:
+    """Download recent daily candles before the selected session (for pivots)."""
+    return download_daily_range(
+        kite,
+        stock,
+        session_day - timedelta(days=lookback_calendar_days),
+        session_day - timedelta(days=1),
+    )
+
+
+# -----------------------------------------------------------------------------
+# Trend / no-trend day classification (daily candles, in memory only)
+# -----------------------------------------------------------------------------
+_REGIME_TABLE_BY_TOKEN: Dict[int, pd.DataFrame] = {}
+
+
+def classify_day_regimes(daily_df: pd.DataFrame) -> pd.DataFrame:
+    """Label each daily session TREND, NO_TREND or MIXED.
+
+    TREND:    body_ratio >= TREND_BODY_RATIO_MIN and range_vs_avg >= TREND_RANGE_VS_AVG_MIN
+    NO_TREND: body_ratio <= NO_TREND_BODY_RATIO_MAX and range_vs_avg <= NO_TREND_RANGE_VS_AVG_MAX
+    MIXED:    everything else, including the first sessions without enough
+              prior history for the average range.
+
+    The average range uses only sessions before the day being labelled.
+    """
+    cols = ["session_date", "open", "high", "low", "close", "body_ratio", "range_vs_avg", "regime"]
+    if daily_df.empty:
+        return pd.DataFrame(columns=cols)
+
+    df = daily_df.sort_values("session_date").reset_index(drop=True).copy()
+    day_range = (df["high"] - df["low"]).astype(float)
+    body = (df["close"] - df["open"]).abs().astype(float)
+
+    df["body_ratio"] = np.where(day_range > 0, body / day_range.where(day_range > 0, 1.0), 0.0)
+    avg_prior = day_range.shift(1).rolling(RANGE_AVG_WINDOW, min_periods=RANGE_AVG_WINDOW).mean()
+    df["range_vs_avg"] = day_range / avg_prior
+
+    is_trend = (df["body_ratio"] >= TREND_BODY_RATIO_MIN) & (df["range_vs_avg"] >= TREND_RANGE_VS_AVG_MIN)
+    is_no_trend = (df["body_ratio"] <= NO_TREND_BODY_RATIO_MAX) & (df["range_vs_avg"] <= NO_TREND_RANGE_VS_AVG_MAX)
+    df["regime"] = np.select([is_trend, is_no_trend], [TREND, NO_TREND], default=MIXED)
+    return df[cols]
+
+
+def get_regime_table(kite: "KiteConnect", stock: StockIdentity) -> pd.DataFrame:
+    """Return the labelled daily sessions of the last 4 years for one index.
+
+    Downloaded once per run per index and kept in memory. Extra calendar days
+    are fetched before the window so the oldest days have a 20-session average.
+    """
+    token = int(stock.token)
+    if token not in _REGIME_TABLE_BY_TOKEN:
+        today = datetime.now(IST).date()
+        window_start = today - timedelta(days=RANDOM_LOOKBACK_DAYS)
+        fetch_start = window_start - timedelta(days=RANGE_AVG_WINDOW * 2 + 15)
+        daily = download_daily_range(kite, stock, fetch_start, today - timedelta(days=1))
+        table = classify_day_regimes(daily)
+        table = table[table["session_date"] >= window_start].reset_index(drop=True)
+        _REGIME_TABLE_BY_TOKEN[token] = table
+
+        counts = table["regime"].value_counts().to_dict()
+        print(
+            f"[REGIME] {stock.display_label}: {len(table)} sessions since {window_start} | "
+            f"TREND {counts.get(TREND, 0)} | NO_TREND {counts.get(NO_TREND, 0)} | "
+            f"MIXED {counts.get(MIXED, 0)}"
+        )
+    return _REGIME_TABLE_BY_TOKEN[token]
+
+
+def lookup_day_regime(kite: "KiteConnect", stock: StockIdentity, session_day: date) -> Optional[Dict[str, object]]:
+    """Return {'regime', 'body_ratio', 'range_vs_avg'} for a day, or None if outside the window."""
+    try:
+        table = get_regime_table(kite, stock)
+    except Exception as exc:
+        print(f"[WARN] Could not build regime table for {stock.display_label}: {exc}")
+        return None
+    rows = table[table["session_date"] == session_day]
+    if rows.empty:
+        return None
+    row = rows.iloc[0]
+    return {
+        "regime": str(row["regime"]),
+        "body_ratio": float(row["body_ratio"]),
+        "range_vs_avg": float(row["range_vs_avg"]) if pd.notna(row["range_vs_avg"]) else float("nan"),
+    }
+
+
+def regime_reveal_text(info: Optional[Dict[str, object]]) -> str:
+    """Status-line text shown only after the last candle is revealed."""
+    if not info:
+        return "Day type: unclassified (outside the 4-year window)"
+    label = {TREND: "TREND", NO_TREND: "NO TREND", MIXED: "MIXED"}.get(str(info["regime"]), str(info["regime"]))
+    rva = float(info["range_vs_avg"])  # type: ignore[arg-type]
+    rva_text = f"{rva:.2f}x 20d avg range" if np.isfinite(rva) else "n/a avg range"
+    return f"Day type: {label} (body/range {float(info['body_ratio']):.2f}, {rva_text})"  # type: ignore[arg-type]
 
 
 # -----------------------------------------------------------------------------
@@ -1025,65 +1125,73 @@ def get_pivot_levels_for_session(
 # -----------------------------------------------------------------------------
 # Session selection
 # -----------------------------------------------------------------------------
-def random_candidate_date(excluded_dates: Optional[Set[str]] = None) -> date:
-    """Pick a random unused weekday date within the last 3 years.
+def choose_target_regime(shown_regimes: Dict[Tuple[str, str], str]) -> str:
+    """Pick TREND or NO_TREND for the next random session.
 
-    `excluded_dates` contains ISO dates that have already been shown. This makes
-    date non-repetition global across FORCEMOT, KAYNES, and IDEA.
+    Counts are global across NIFTY and SENSEX. If one bucket leads by
+    BALANCE_MAX_GAP or more, the lagging bucket is forced; otherwise it is a
+    coin flip, so the day type cannot be predicted from the sequence.
+    """
+    values = list(shown_regimes.values())
+    gap = values.count(TREND) - values.count(NO_TREND)
+    if gap >= BALANCE_MAX_GAP:
+        return NO_TREND
+    if -gap >= BALANCE_MAX_GAP:
+        return TREND
+    return random.choice([TREND, NO_TREND])
+
+
+def random_candidate_date(
+    regime_table: pd.DataFrame,
+    target_regime: str,
+    excluded_dates: Optional[Set[str]] = None,
+) -> Tuple[date, str]:
+    """Pick a random unused trading date of the target regime.
+
+    Candidates come from the labelled daily sessions (holidays are absent by
+    construction). Falls back to the other bucket if the target one is used up.
     """
     excluded_dates = excluded_dates or set()
+    latest = datetime.now(IST).date() - timedelta(days=1)
+    usable = regime_table[regime_table["session_date"] <= latest]
 
-    today = datetime.now(IST).date()
-    latest = today - timedelta(days=1)
-    earliest = today - timedelta(days=RANDOM_LOOKBACK_DAYS)
+    other = NO_TREND if target_regime == TREND else TREND
+    for regime in (target_regime, other):
+        pool = [
+            d for d in usable.loc[usable["regime"] == regime, "session_date"]
+            if d.isoformat() not in excluded_dates
+        ]
+        if pool:
+            if regime != target_regime:
+                print(f"[WARN] No unused {target_regime} days left; using a {regime} day instead.")
+            return random.choice(pool), regime
 
-    candidate_pool: List[date] = []
-    candidate = earliest
-    while candidate <= latest:
-        if is_weekday(candidate) and candidate.isoformat() not in excluded_dates:
-            candidate_pool.append(candidate)
-        candidate += timedelta(days=1)
-
-    if not candidate_pool:
-        raise RuntimeError(
-            "No unused weekday dates remain in the last 3 years. "
-            "Run with --reset-shown-cache if you want to restart training history."
-        )
-
-    return random.choice(candidate_pool)
+    raise RuntimeError(
+        "No unused TREND or NO_TREND dates remain in the last 4 years. "
+        "Run with --reset-shown-cache if you want to restart training history."
+    )
 
 
 def next_cycle_symbol(last_stock: Optional[str]) -> str:
-    """Return the next stock in the persistent three-stock cycle.
+    """Return the next index in the persistent NIFTY -> SENSEX -> NIFTY cycle.
 
-    Required sequence:
-        IDEA -> FORCEMOT -> KAYNES -> IDEA -> ...
-
-    If there is no previous stock in the cache, the first stock is selected
-    randomly from the three-stock universe. After that, the deterministic cycle
-    is followed.
+    With no previous index in the cache, the first one is random.
     """
     if not last_stock:
-        return random.choice(THREE_STOCK_CYCLE)
+        return random.choice(INDEX_CYCLE)
 
     last_stock = normalize_stock_key_for_cache(last_stock)
-    if last_stock not in THREE_STOCK_CYCLE:
-        return random.choice(THREE_STOCK_CYCLE)
+    if last_stock not in INDEX_CYCLE:
+        return random.choice(INDEX_CYCLE)
 
-    idx = THREE_STOCK_CYCLE.index(last_stock)
-    return THREE_STOCK_CYCLE[(idx + 1) % len(THREE_STOCK_CYCLE)]
+    idx = INDEX_CYCLE.index(last_stock)
+    return INDEX_CYCLE[(idx + 1) % len(INDEX_CYCLE)]
 
 
 def cycle_stock_from_universe(instruments_df: pd.DataFrame, last_stock: Optional[str]) -> StockIdentity:
-    """Resolve the next stock in the IDEA/FORCEMOT/KAYNES cycle."""
+    """Resolve the next index in the NIFTY/SENSEX cycle."""
     symbol = next_cycle_symbol(last_stock)
-    return resolve_stock_by_symbol(
-        instruments_df=instruments_df,
-        symbol=symbol,
-        exchange="NSE",
-        display_name=symbol,
-    )
-
+    return resolve_stock_by_symbol(instruments_df=instruments_df, symbol=symbol, display_name=symbol)
 
 
 def pick_session_with_constraints(
@@ -1092,15 +1200,13 @@ def pick_session_with_constraints(
     fixed_stock: Optional[StockIdentity],
     fixed_date: Optional[date],
 ) -> Tuple[SessionSelection, pd.DataFrame]:
-    """Pick a stock/date pair while respecting provided constraints.
+    """Pick an index/date pair while respecting provided constraints.
 
-    Behaviour in this three-stock version:
-    - If fixed_stock is missing, select the next stock from the persistent cycle.
-    - If fixed_date is missing, select a random date from the last 3 years that
-      has not been shown before.
-    - Dates are not repeated globally in random-date mode.
-    - After a successful session, both the stock/date pair and the date are
-      stored in the single pickle. The last successful stock updates the cycle.
+    - Missing index: next one in the NIFTY/SENSEX cycle.
+    - Missing date: random unused date from the last 4 years, from the
+      TREND or NO_TREND bucket chosen by choose_target_regime().
+    - A fixed date is always honoured (even if shown before) and its regime is
+      recorded when it falls inside the 4-year window.
     """
     if fixed_date is not None:
         validate_requested_date(fixed_date)
@@ -1108,50 +1214,46 @@ def pick_session_with_constraints(
     history = load_history_payload()
     shown_pairs: Set[Tuple[str, str]] = set(history.get("shown_stock_dates", set()))
     shown_dates: Set[str] = set(history.get("shown_dates", set()))
-    last_stock: Optional[str] = history.get("last_stock") if history.get("last_stock") else None
+    shown_regimes: Dict[Tuple[str, str], str] = dict(history.get("shown_regimes", {}))  # type: ignore[arg-type]
+    last_stock: Optional[str] = history.get("last_stock") if history.get("last_stock") else None  # type: ignore[assignment]
 
-    # Determine the stock once per session. If the randomly chosen date later
-    # turns out to be a holiday/unavailable day, we retry with a different date
-    # for the same stock. We do not advance the stock cycle until a valid chart
-    # is successfully shown.
+    # The index is fixed for this call. Retries change only the date, and the
+    # cycle advances only after a chart is successfully loaded.
     stock = fixed_stock if fixed_stock is not None else cycle_stock_from_universe(instruments_df, last_stock)
 
-    # Exact manual pair. Do not randomize anything. Manual dates are allowed even
-    # if already shown, but they are still recorded again in the cache state.
     if fixed_date is not None:
         selection = SessionSelection(stock=stock, session_date=fixed_date)
         df = download_one_day_candles(kite, stock, fixed_date)
         if df.empty:
             raise RuntimeError(f"No candles found for {stock.display_label} on {fixed_date}.")
-        mark_combination_shown(selection)
+        info = lookup_day_regime(kite, stock, fixed_date)
+        mark_combination_shown(selection, regime=str(info["regime"]) if info else None)
         print(f"[SELECTED] Manual/fixed-date: {stock.display_label} | {fixed_date} | candles={len(df)}")
         return selection, df
 
-    # Random-date mode. Date must not repeat globally. The selected stock remains
-    # fixed for this call; only the date changes across attempts.
+    regime_table = get_regime_table(kite, stock)
+    target_regime = choose_target_regime(shown_regimes)
+
     attempted_dates: Set[str] = set()
     for attempt in range(1, MAX_RANDOM_ATTEMPTS + 1):
-        try:
-            session_day = random_candidate_date(excluded_dates=shown_dates | attempted_dates)
-        except RuntimeError:
-            raise
-
+        session_day, regime = random_candidate_date(
+            regime_table, target_regime, excluded_dates=shown_dates | attempted_dates
+        )
         attempted_dates.add(session_day.isoformat())
         selection = SessionSelection(stock=stock, session_date=session_day)
 
-        # This check is secondary because shown_dates already blocks date reuse,
-        # but it protects against old cache payloads that may have stock/date
-        # pairs without a reconstructed shown_dates entry.
         if selection.key() in shown_pairs:
             continue
 
         df = download_one_day_candles(kite, stock, session_day)
-        if df.empty:
-            # Exchange holiday or unavailable data. Do not mark the date as
-            # shown; simply try another random unused date.
+        if len(df) < MIN_CANDLES_FOR_RANDOM_DAY:
+            # Unavailable data or a short special session. Not marked as shown.
+            print(f"[SKIP] {stock.display_label} {session_day}: only {len(df)} candles.")
             continue
 
-        mark_combination_shown(selection)
+        mark_combination_shown(selection, regime=regime)
+        # The regime is deliberately not printed here, so a glance at the
+        # console does not spoil the day. It is revealed after the last candle.
         print(
             f"[SELECTED] Cycle/random-date: {stock.display_label} | {session_day} | "
             f"candles={len(df)} | attempt={attempt}"
@@ -1162,7 +1264,6 @@ def pick_session_with_constraints(
         f"Could not find an unused random date with available candles for {stock.display_label}. "
         "Run with --reset-shown-cache or try a specific --date."
     )
-
 
 
 def select_start_session(
@@ -1288,11 +1389,68 @@ def add_pivot_lines(fig: go.Figure, pivot_levels: Optional[PivotLevels], x_start
         )
 
 
+def score_calls(df_full: pd.DataFrame, calls: Sequence[Dict[str, object]], step: int) -> List[Dict[str, object]]:
+    """Score directional calls using only candles already revealed.
+
+    Each call {"step": k, "dir": "UP"|"DOWN"} enters at the close of candle k.
+    It exits at the close of candle k + CALL_HORIZON_CANDLES once that candle
+    is revealed; if the day is fully revealed first, it exits at the last close.
+    Until then it is pending. `points` is the move in the called direction.
+    """
+    n = len(df_full)
+    closes = df_full["close"].to_numpy(dtype=float)
+    step = max(1, min(int(step), n))
+    out: List[Dict[str, object]] = []
+    for call in calls:
+        k = int(call.get("step", 0))  # type: ignore[arg-type]
+        direction = str(call.get("dir", ""))
+        if not (1 <= k <= n) or direction not in (CALL_UP, CALL_DOWN):
+            continue
+        entry_idx = k - 1
+        exit_idx = entry_idx + CALL_HORIZON_CANDLES
+        if exit_idx <= step - 1:
+            pass
+        elif step >= n and entry_idx < n - 1:
+            exit_idx = n - 1
+        else:
+            out.append({"step": k, "dir": direction, "status": "pending"})
+            continue
+        move = closes[exit_idx] - closes[entry_idx]
+        points = move if direction == CALL_UP else -move
+        out.append({
+            "step": k,
+            "dir": direction,
+            "status": "right" if points > 0 else "wrong",
+            "points": float(points),
+            "exit_step": exit_idx + 1,
+        })
+    return out
+
+
+def calls_summary_text(scored: Sequence[Dict[str, object]]) -> str:
+    """One-line scorecard for the current session."""
+    if not scored:
+        return (
+            f"No calls yet. Press U (up) or D (down) at any candle; each call is "
+            f"checked {CALL_HORIZON_CANDLES} candles later."
+        )
+    done = [c for c in scored if c["status"] != "pending"]
+    right = sum(1 for c in done if c["status"] == "right")
+    pending = len(scored) - len(done)
+    net = round(sum(float(c["points"]) for c in done), 2) + 0.0  # +0.0 avoids "-0.00"  # type: ignore[arg-type]
+    pct = f"{100.0 * right / len(done):.0f}%" if done else "-"
+    return (
+        f"Calls {len(scored)} | scored {len(done)} | right {right} ({pct}) | "
+        f"pending {pending} | net {net:+.2f} pts (horizon {CALL_HORIZON_CANDLES} candles)"
+    )
+
+
 def make_candle_figure(
     df_full: pd.DataFrame,
     selection: SessionSelection,
     step: int,
     pivot_levels: Optional[PivotLevels],
+    calls: Optional[Sequence[Dict[str, object]]] = None,
 ) -> go.Figure:
     """Build the progressive high-quality candlestick figure."""
     fig = go.Figure()
@@ -1397,6 +1555,54 @@ def make_candle_figure(
         annotation_text=f"{last_close:.2f}",
         annotation_position="right",
     )
+
+    # Time tag on the x-axis under the newest revealed candle.
+    fig.add_annotation(
+        x=last["date"],
+        y=0,
+        xref="x",
+        yref="paper",
+        text=last_time,
+        showarrow=False,
+        yanchor="top",
+        font=dict(size=11, color="white"),
+        bgcolor="rgba(20,20,20,0.85)",
+        borderpad=2,
+    )
+
+    # Directional calls: green triangle below the candle for UP, red triangle
+    # above for DOWN; a check / cross appears once the call is scored.
+    if calls:
+        offset = (y_max - y_min) * 0.015
+        for direction, symbol, color in (
+            (CALL_UP, "triangle-up", "#2e7d32"),
+            (CALL_DOWN, "triangle-down", "#c62828"),
+        ):
+            sel = [c for c in score_calls(df_full, calls, step) if c["dir"] == direction]
+            if not sel:
+                continue
+            xs, ys, texts = [], [], []
+            for c in sel:
+                row = df_full.iloc[int(c["step"]) - 1]  # type: ignore[arg-type]
+                xs.append(row["date"])
+                if direction == CALL_UP:
+                    ys.append(float(row["low"]) - offset)
+                else:
+                    ys.append(float(row["high"]) + offset)
+                texts.append({"right": "✓", "wrong": "✗"}.get(str(c["status"]), ""))
+            fig.add_trace(
+                go.Scatter(
+                    x=xs,
+                    y=ys,
+                    mode="markers+text",
+                    marker=dict(symbol=symbol, size=12, color=color, line=dict(width=1, color="white")),
+                    text=texts,
+                    textposition="bottom center" if direction == CALL_UP else "top center",
+                    textfont=dict(size=12, color=color),
+                    hoverinfo="skip",
+                    showlegend=False,
+                )
+            )
 
     return fig
 
@@ -1692,7 +1898,7 @@ def make_app(
         return pivot_levels_by_key[key]
 
     app = Dash(__name__, external_stylesheets=[dbc.themes.BOOTSTRAP])
-    app.title = "Three-Stock Candle Reveal Trainer"
+    app.title = "NIFTY / SENSEX Candle Reveal Trainer"
     install_custom_mouse_crosshair(app)
 
     # Keyboard event listener.
@@ -1734,17 +1940,48 @@ def make_app(
                 [
                     html.Div(
                         [
-                            html.H4("FORCEMOT / KAYNES / IDEA Candle Reveal Trainer", className="mb-0"),
+                            html.H5("NIFTY / SENSEX Candle Reveal Trainer", className="mb-0"),
                             html.Div(
-                                "Press → or click Next. Move mouse over chart to see only the exact price at pointer. Solid red = R1/R2, green = S1/S2.",
+                                "→ next · Shift+→ +5 · U/D call · N new day · day type shown at close",
                                 className="text-muted small",
                             ),
                         ],
                         className="me-auto",
                     ),
-                    dbc.Button("Next stock + random date", id="new-random-btn", color="primary", className="me-2"),
-                    dbc.Button("Next candle (→)", id="next-btn", color="success", className="me-2"),
-                    dbc.Button("Reset to first candle", id="reset-step-btn", color="secondary", outline=True),
+                    # Session clock: time of the newest revealed candle.
+                    html.Div(
+                        [
+                            html.Div(
+                                id="clock-time",
+                                style={
+                                    "fontFamily": "Consolas, 'Courier New', monospace",
+                                    "fontSize": "30px",
+                                    "fontWeight": 700,
+                                    "lineHeight": "32px",
+                                    "letterSpacing": "1px",
+                                },
+                            ),
+                            html.Div(id="clock-sub", className="text-muted small"),
+                            dbc.Progress(id="clock-progress", value=0, style={"height": "5px", "width": "150px"}),
+                        ],
+                        className="text-center px-3",
+                    ),
+                    dbc.ButtonGroup(
+                        [
+                            dbc.Button("▲ Up (U)", id="call-up-btn", color="success", outline=True, size="sm"),
+                            dbc.Button("▼ Down (D)", id="call-down-btn", color="danger", outline=True, size="sm"),
+                        ],
+                        className="me-2",
+                    ),
+                    dbc.ButtonGroup(
+                        [
+                            dbc.Button("Next →", id="next-btn", color="success", size="sm"),
+                            dbc.Button(f"+{FAST_FORWARD_CANDLES} (Shift →)", id="next5-btn", color="success", outline=True, size="sm"),
+                        ],
+                        className="me-2",
+                    ),
+                    dbc.Button("Reset", id="reset-step-btn", color="secondary", outline=True, size="sm", className="me-2"),
+                    dbc.Button("New day (N)", id="new-random-btn", color="primary", size="sm"),
                 ],
                 className="d-flex align-items-center flex-wrap gap-2 px-3 py-2 border-bottom",
                 # Keep this controls ribbon visible while scrolling through the
@@ -1752,8 +1989,13 @@ def make_app(
                 style=TOP_RIBBON_STYLE,
             ),
             html.Div(
+                id="calls-line",
+                className="px-3 pt-2 fw-semibold",
+                style={"maxWidth": f"{CHART_MAX_WIDTH_PX}px", "margin": "0 auto"},
+            ),
+            html.Div(
                 id="status-line",
-                className="px-3 py-2 fw-semibold",
+                className="px-3 py-1 small text-muted",
                 style={"maxWidth": f"{CHART_MAX_WIDTH_PX}px", "margin": "0 auto"},
             ),
             html.Div(
@@ -1842,13 +2084,31 @@ def make_app(
         Input("session-store", "data"),
     )
 
+    def fresh_key_event(event: Optional[Dict[str, object]]) -> Dict[str, object]:
+        """Return the key event, or {} for held-key auto-repeats when ignored."""
+        event = event or {}
+        if IGNORE_HELD_KEY_REPEAT and bool(event.get("repeat", False)):
+            return {}
+        if event.get("ctrlKey") or event.get("altKey") or event.get("metaKey"):
+            return {}  # leave browser shortcuts (Ctrl+R etc.) alone
+        return event
+
     @app.callback(
         Output("session-store", "data"),
         Input("new-random-btn", "n_clicks"),
+        Input("key-listener", "n_events"),
+        State("key-listener", "event"),
         prevent_initial_call=True,
     )
-    def choose_new_random(_: Optional[int]) -> Dict[str, object]:
-        """Choose the next cycle stock with a random unused date."""
+    def choose_new_random(
+        _clicks: Optional[int],
+        _key_events: Optional[int],
+        last_key_event: Optional[Dict[str, object]],
+    ) -> Dict[str, object]:
+        """Choose the next cycle index with a balanced random unused date (button or N)."""
+        if ctx.triggered_id == "key-listener":
+            if str(fresh_key_event(last_key_event).get("key", "")).lower() != "n":
+                return no_update
         selection, df = pick_session_with_constraints(
             kite=kite,
             instruments_df=instruments_df,
@@ -1861,6 +2121,9 @@ def make_app(
     @app.callback(
         Output("session-store", "data", allow_duplicate=True),
         Input("next-btn", "n_clicks"),
+        Input("next5-btn", "n_clicks"),
+        Input("call-up-btn", "n_clicks"),
+        Input("call-down-btn", "n_clicks"),
         Input("key-listener", "n_events"),
         Input("reset-step-btn", "n_clicks"),
         State("key-listener", "event"),
@@ -1868,85 +2131,123 @@ def make_app(
         prevent_initial_call=True,
     )
     def advance_or_reset(
-        next_clicks: Optional[int],
-        key_events: Optional[int],
-        reset_clicks: Optional[int],
+        _next: Optional[int],
+        _next5: Optional[int],
+        _up: Optional[int],
+        _down: Optional[int],
+        _keys: Optional[int],
+        _reset: Optional[int],
         last_key_event: Optional[Dict[str, object]],
         store: Dict[str, object],
     ) -> Dict[str, object]:
-        """Advance one candle, handle Right Arrow, or reset to candle 1."""
-        del next_clicks, key_events, reset_clicks
-
+        """Advance 1 or 5 candles, log an UP/DOWN call, or reset to candle 1."""
         if not store:
             return no_update
 
         trigger = ctx.triggered_id
-        new_store = dict(store)
-
+        action: Optional[str] = None
         if trigger == "reset-step-btn":
-            new_store["step"] = INITIAL_STEP
-            return new_store
-
-        if trigger == "key-listener":
-            event = last_key_event or {}
-            key = event.get("key")
-            code = event.get("code")
-
-            # Modern browsers report key="ArrowRight" and code="ArrowRight".
-            # Some older browser/event wrappers may report key="Right".
-            is_right_arrow = key in ("ArrowRight", "Right") or code == "ArrowRight"
-            if not is_right_arrow:
-                return no_update
-
-            # Optional safety: do not reveal many candles if the key is held
-            # down and the browser starts sending repeated keydown events.
-            if IGNORE_HELD_KEY_REPEAT and bool(event.get("repeat", False)):
-                return no_update
-
-        if trigger not in ("next-btn", "key-listener"):
+            action = "reset"
+        elif trigger == "next-btn":
+            action = "next1"
+        elif trigger == "next5-btn":
+            action = "next5"
+        elif trigger == "call-up-btn":
+            action = "up"
+        elif trigger == "call-down-btn":
+            action = "down"
+        elif trigger == "key-listener":
+            event = fresh_key_event(last_key_event)
+            key = str(event.get("key", ""))
+            code = str(event.get("code", ""))
+            # Some older browsers report key="Right" instead of "ArrowRight".
+            if key in ("ArrowRight", "Right") or code == "ArrowRight":
+                action = "next5" if event.get("shiftKey") else "next1"
+            elif key.lower() == "u":
+                action = "up"
+            elif key.lower() == "d":
+                action = "down"
+        if action is None:
             return no_update
+
+        new_store = dict(store)
+        if action == "reset":
+            new_store["step"] = INITIAL_STEP
+            new_store["calls"] = []
+            return new_store
 
         selection = selection_from_store(store)
         df = get_df_for_selection(selection)
         if df.empty:
             return no_update
+        current_step = max(1, min(int(store.get("step", INITIAL_STEP)), len(df)))  # type: ignore[arg-type]
 
-        current_step = int(store.get("step", INITIAL_STEP))
-        new_store["step"] = min(current_step + 1, len(df))
+        if action in ("up", "down"):
+            if current_step >= len(df):
+                return no_update  # day over; nothing left to call
+            direction = CALL_UP if action == "up" else CALL_DOWN
+            # One call per candle; pressing again replaces it.
+            calls = [c for c in store.get("calls", []) or [] if int(c.get("step", 0)) != current_step]  # type: ignore[union-attr]
+            calls.append({"step": current_step, "dir": direction})
+            new_store["calls"] = calls
+            return new_store
+
+        jump = FAST_FORWARD_CANDLES if action == "next5" else 1
+        new_store["step"] = min(current_step + jump, len(df))
         return new_store
 
     @app.callback(
         Output("status-line", "children"),
         Output("candle-graph", "figure"),
+        Output("clock-time", "children"),
+        Output("clock-sub", "children"),
+        Output("clock-progress", "value"),
+        Output("calls-line", "children"),
         Input("session-store", "data"),
     )
-    def render_chart(store: Dict[str, object]) -> Tuple[str, go.Figure]:
-        """Render status text and chart."""
+    def render_chart(store: Dict[str, object]):
+        """Render chart, session clock, call scorecard and status text."""
         if not store:
-            return "No stock/date selected.", go.Figure()
+            return "No index/date selected.", go.Figure(), "--:--", "", 0, ""
 
         selection = selection_from_store(store)
         df = get_df_for_selection(selection)
         if df.empty:
-            return f"No candles found for {selection.stock.display_label} on {selection.session_date}.", go.Figure()
+            msg = f"No candles found for {selection.stock.display_label} on {selection.session_date}."
+            return msg, go.Figure(), "--:--", "", 0, ""
 
-        step = max(1, min(int(store.get("step", INITIAL_STEP)), len(df)))
+        step = max(1, min(int(store.get("step", INITIAL_STEP)), len(df)))  # type: ignore[arg-type]
+        calls = list(store.get("calls", []) or [])  # type: ignore[arg-type]
         pivot_levels = get_pivots_for_selection(selection)
-        fig = make_candle_figure(df, selection, step, pivot_levels)
+        fig = make_candle_figure(df, selection, step, pivot_levels, calls=calls)
+
+        # Session clock.
+        clock_time = pd.Timestamp(df["date"].iloc[step - 1]).strftime("%H:%M")
+        clock_sub = f"IST | candle {step}/{len(df)}"
+        progress = round(100.0 * step / len(df), 1)
+
+        # Scorecard, plus the day type once the last candle is revealed.
+        calls_children: List[object] = [calls_summary_text(score_calls(df, calls, step))]
+        if step >= len(df):
+            calls_children += [
+                html.Br(),
+                html.Span(
+                    regime_reveal_text(lookup_day_regime(kite, selection.stock, selection.session_date)),
+                    className="text-primary",
+                ),
+            ]
 
         first_ts = pd.Timestamp(df["date"].iloc[0]).strftime("%H:%M")
         last_ts = pd.Timestamp(df["date"].iloc[-1]).strftime("%H:%M")
         stock_name = f" - {selection.stock.name}" if selection.stock.name else ""
         exchange_text = f" | Exchange: {selection.stock.exchange}" if selection.stock.exchange else ""
         pivot_text = pivot_levels.summary() if pivot_levels else "Pivots unavailable: previous daily candle not found"
-
         status = (
             f"Instrument: {selection.stock.display_label}{stock_name}{exchange_text} | "
             f"Token: {selection.stock.token} | Date: {selection.session_date} | "
-            f"Candles shown: {step}/{len(df)} | Session: {first_ts}-{last_ts} IST | "
-            f"{pivot_text}"
+            f"Session: {first_ts}-{last_ts} IST | {pivot_text}"
         )
-        return status, fig
+        return status, fig, clock_time, clock_sub, progress, calls_children
 
     return app
 
@@ -1957,6 +2258,14 @@ def make_app(
 def main() -> None:
     """Run the trainer."""
     args = parse_args()
+
+    # Check the Google Drive cache before logging in to Kite, so a missing
+    # drive fails fast with a clear message.
+    try:
+        ensure_cache_dir_accessible()
+    except CacheUnavailableError as exc:
+        print(f"[FATAL] {exc}")
+        raise SystemExit(1)
 
     if args.reset_shown_cache:
         reset_shown_cache()
@@ -1969,9 +2278,9 @@ def main() -> None:
 
     print("\nOpen this URL in your browser:")
     print(f"http://127.0.0.1:{args.port}")
-    print("\nControls: click 'Next candle' or press the Right Arrow key. Move mouse over chart to show only the exact price at pointer.")
-    print("Random mode cycles IDEA -> FORCEMOT -> KAYNES -> IDEA, with globally non-repeated random dates.")
-    print(f"Only one disk cache file is used: {SHOWN_CACHE_PATH}\n")
+    print("\nKeys: Right = next candle | Shift+Right = +5 | U / D = call up / down | N = next index + date.")
+    print("Random mode alternates NIFTY -> SENSEX, balancing trend and no-trend days, with no repeated dates.")
+    print(f"Shown-date cache file: {SHOWN_CACHE_PATH}\n")
 
     app.run(debug=True, port=args.port)
 
